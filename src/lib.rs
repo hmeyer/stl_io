@@ -470,4 +470,53 @@ mod test {
 
         assert_eq!(stl.into_triangle_vec(), triangle_reference_vector);
     }
+
+    #[test]
+    fn read_binary_stl_starting_with_solid_header() {
+        let triangle = Triangle {
+            normal: Normal::new([0.0, 0.0, 1.0]),
+            vertices: [
+                Vertex::new([0.0, 0.0, 0.0]),
+                Vertex::new([1.0, 0.0, 0.0]),
+                Vertex::new([0.0, 1.0, 0.0]),
+            ],
+        };
+
+        // Case 1: 80-byte binary STL header starting with "solid " and containing a newline.
+        let mut binary_with_newline = Vec::new();
+        super::write_stl(&mut binary_with_newline, std::iter::once(&triangle)).unwrap();
+        let header_nl = b"solid binary_part\nexported";
+        binary_with_newline[..header_nl.len()].copy_from_slice(header_nl);
+        let mesh = read_stl(&mut std::io::Cursor::new(&binary_with_newline))
+            .expect("binary STL starting with \"solid \" header should parse as binary");
+        assert_eq!(mesh.faces.len(), 1);
+
+        // Case 2: 80-byte NUL-padded binary STL header starting with "solid " and 0 triangles (all valid UTF-8).
+        let mut binary_empty = Vec::new();
+        super::write_stl(&mut binary_empty, std::iter::empty::<&Triangle>()).unwrap();
+        let header_nul = b"solid empty_binary";
+        binary_empty[..header_nul.len()].copy_from_slice(header_nul);
+        let empty_mesh = read_stl(&mut std::io::Cursor::new(&binary_empty))
+            .expect("empty binary STL starting with \"solid \" header should parse as binary");
+        assert_eq!(empty_mesh.faces.len(), 0);
+
+        // Case 3: 80-byte NUL-padded binary STL header starting with "solid " and 10 triangles
+        // (triangle count 10 = 0x0a starts with a newline byte).
+        let ten_tris = vec![triangle; 10];
+        let mut binary_ten = Vec::new();
+        super::write_stl(&mut binary_ten, ten_tris.iter()).unwrap();
+        let header_ten = b"solid ten_tris";
+        binary_ten[..header_ten.len()].copy_from_slice(header_ten);
+        let ten_mesh = read_stl(&mut std::io::Cursor::new(&binary_ten)).expect(
+            "10-triangle binary STL starting with \"solid \" header should parse as binary",
+        );
+        assert_eq!(ten_mesh.faces.len(), 10);
+    }
+
+    #[test]
+    fn read_empty_ascii_stl() {
+        let mut reader = std::io::Cursor::new(b"solid empty\nendsolid empty\n".to_vec());
+        let mesh = read_stl(&mut reader).expect("empty ASCII STL should still parse as ASCII");
+        assert_eq!(mesh.faces.len(), 0);
+    }
 }

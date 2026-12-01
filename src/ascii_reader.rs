@@ -21,19 +21,44 @@ impl<'a> Iterator for AsciiStlReader<'a> {
 impl<'a> AsciiStlReader<'a> {
     /// Test whether or not read is an ascii STL file.
     pub fn probe<F: Read + Seek>(read: &mut F) -> Result<()> {
-        let mut header = String::new();
-        let maybe_read_error = BufReader::new(&mut *read).read_line(&mut header);
+        let probe_result = {
+            let mut reader = BufReader::new(&mut *read);
+            let mut header = String::new();
+            reader.read_line(&mut header).and_then(|_| {
+                if !header.starts_with("solid ") || header.contains('\0') {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "ascii STL does not start with \"solid \"",
+                    ));
+                }
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line)? == 0 {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "ascii STL missing facet or endsolid after header",
+                        ));
+                    }
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let mut tokens = trimmed.split_whitespace();
+                    return match tokens.next() {
+                        Some("facet") if tokens.next() == Some("normal") => Ok(()),
+                        Some("endsolid") => Ok(()),
+                        _ => Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "ascii STL does not contain \"facet normal\" or \"endsolid\" after header",
+                        )),
+                    };
+                }
+            })
+        };
         // Try to seek back to start before evaluating potential read errors.
         read.seek(std::io::SeekFrom::Start(0))?;
-        maybe_read_error?;
-        if !header.starts_with("solid ") {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "ascii STL does not start with \"solid \"",
-            ))
-        } else {
-            Ok(())
-        }
+        probe_result
     }
     /// Factory to create a new ascii STL Reader from read.
     pub fn create_triangle_iterator(
