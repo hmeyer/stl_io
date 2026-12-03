@@ -27,15 +27,24 @@ impl<'a> BinaryStlReader<'a> {
         if len < 84 {
             return Err(invalid("binary STL must be at least 84 bytes"));
         }
-        read.seek(SeekFrom::Start(80))?;
-        let mut count_buf = [0u8; 4];
-        read.read_exact(&mut count_buf)?;
-        let num_faces = u64::from(u32::from_le_bytes(count_buf));
-        if len == 84 + 50 * num_faces {
+        read.seek(SeekFrom::Start(0))?;
+        let num_faces = Self::get_num_faces(read)?;
+        if len == 84 + 50 * u64::from(num_faces) {
             Ok(())
         } else {
-            Err(invalid("file size does not match binary STL triangle count"))
+            Err(invalid(
+                "file size does not match binary STL triangle count",
+            ))
         }
+    }
+
+    /// Skips the 80-byte header and reads the triangle count of a binary STL.
+    fn get_num_faces<R: Read + ?Sized>(read: &mut R) -> Result<u32> {
+        let mut header = [0u8; 80];
+        read.read_exact(&mut header)?;
+        let mut count_buf = [0u8; 4];
+        read.read_exact(&mut count_buf)?;
+        Ok(u32::from_le_bytes(count_buf))
     }
 
     /// Factory to create a new BinaryStlReader from read.
@@ -43,11 +52,7 @@ impl<'a> BinaryStlReader<'a> {
         read: &'a mut dyn Read,
     ) -> Result<Box<dyn TriangleIterator<Item = Result<Triangle>> + 'a>> {
         let mut reader = Box::new(BufReader::new(read));
-        let mut header = [0u8; 80];
-        reader.read_exact(&mut header)?;
-        let mut count_buf = [0u8; 4];
-        reader.read_exact(&mut count_buf)?;
-        let num_faces = u32::from_le_bytes(count_buf) as usize;
+        let num_faces = Self::get_num_faces(&mut reader)? as usize;
         Ok(Box::new(BinaryStlReader {
             reader,
             index: 0,
