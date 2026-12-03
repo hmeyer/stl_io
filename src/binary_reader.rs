@@ -22,17 +22,14 @@ impl<'a> BinaryStlReader<'a> {
     }
 
     fn probe_inner<F: Read + Seek>(read: &mut F) -> Result<()> {
-        let invalid = |msg| std::io::Error::new(std::io::ErrorKind::InvalidData, msg);
-        let len = read.seek(SeekFrom::End(0))?;
-        if len < 84 {
-            return Err(invalid("binary STL must be at least 84 bytes"));
-        }
         read.seek(SeekFrom::Start(0))?;
         let num_faces = Self::get_num_faces(read)?;
+        let len = read.seek(SeekFrom::End(0))?;
         if len == 84 + 50 * u64::from(num_faces) {
             Ok(())
         } else {
-            Err(invalid(
+            Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
                 "file size does not match binary STL triangle count",
             ))
         }
