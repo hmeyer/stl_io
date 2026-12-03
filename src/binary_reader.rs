@@ -1,6 +1,6 @@
 use crate::TriangleIterator;
 use crate::types::{Normal, Triangle, Vertex};
-use std::io::{BufReader, Read, Result};
+use std::io::{BufReader, Read, Result, Seek, SeekFrom};
 
 /// Struct for binary STL reader.
 pub struct BinaryStlReader<'a> {
@@ -10,6 +10,34 @@ pub struct BinaryStlReader<'a> {
 }
 
 impl<'a> BinaryStlReader<'a> {
+    /// Test whether the total length of `read` is exactly `84 + 50 * N`, where `N` is the
+    /// triangle count stored in the header. This is a definitive indicator for binary STL, since
+    /// binary headers may legitimately start with "solid".
+    ///
+    /// The stream position is reset to the start.
+    pub fn probe<F: Read + Seek>(read: &mut F) -> Result<()> {
+        let result = Self::probe_inner(read);
+        read.seek(SeekFrom::Start(0))?;
+        result
+    }
+
+    fn probe_inner<F: Read + Seek>(read: &mut F) -> Result<()> {
+        let invalid = |msg| std::io::Error::new(std::io::ErrorKind::InvalidData, msg);
+        let len = read.seek(SeekFrom::End(0))?;
+        if len < 84 {
+            return Err(invalid("binary STL must be at least 84 bytes"));
+        }
+        read.seek(SeekFrom::Start(80))?;
+        let mut count_buf = [0u8; 4];
+        read.read_exact(&mut count_buf)?;
+        let num_faces = u64::from(u32::from_le_bytes(count_buf));
+        if len == 84 + 50 * num_faces {
+            Ok(())
+        } else {
+            Err(invalid("file size does not match binary STL triangle count"))
+        }
+    }
+
     /// Factory to create a new BinaryStlReader from read.
     pub fn create_triangle_iterator(
         read: &'a mut dyn Read,
