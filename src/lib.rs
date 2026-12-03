@@ -141,6 +141,11 @@ pub fn create_stl_reader<'a, R>(
 where
     R: std::io::Read + std::io::Seek,
 {
+    // A binary STL header may start with "solid", so check the exact size first:
+    // total length == 84 + 50 * triangle count is definitive for binary.
+    if binary_reader::BinaryStlReader::probe(read).is_ok() {
+        return binary_reader::BinaryStlReader::create_triangle_iterator(read);
+    }
     match ascii_reader::AsciiStlReader::probe(read) {
         Ok(()) => ascii_reader::AsciiStlReader::create_triangle_iterator(read),
         Err(_) => binary_reader::BinaryStlReader::create_triangle_iterator(read),
@@ -365,6 +370,18 @@ mod test {
         let mut reader = std::io::Cursor::new(BUNNY_99);
         let stl = binary_reader::BinaryStlReader::create_triangle_iterator(&mut reader);
         assert_eq!(stl.unwrap().as_indexed_triangles().unwrap().faces.len(), 99);
+    }
+
+    #[test]
+    fn read_binary_stl_with_solid_header() {
+        let mut data = BUNNY_99.to_vec();
+        data[..6].copy_from_slice(b"solid ");
+        let mut reader = std::io::Cursor::new(data);
+        let mesh = create_stl_reader(&mut reader)
+            .unwrap()
+            .as_indexed_triangles()
+            .unwrap();
+        assert_eq!(mesh.faces.len(), 99);
     }
 
     #[test]
