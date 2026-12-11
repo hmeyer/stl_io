@@ -26,10 +26,10 @@ impl<'a> AsciiStlReader<'a> {
         // Try to seek back to start before evaluating potential read errors.
         read.seek(std::io::SeekFrom::Start(0))?;
         maybe_read_error?;
-        if !header.starts_with("solid ") {
+        if !starts_with_solid_keyword(&header) {
             Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                "ascii STL does not start with \"solid \"",
+                "ascii STL does not start with \"solid\"",
             ))
         } else {
             Ok(())
@@ -42,10 +42,10 @@ impl<'a> AsciiStlReader<'a> {
         let mut lines = BufReader::new(read).lines();
         match lines.next() {
             Some(Err(e)) => return Err(e),
-            Some(Ok(ref line)) if !line.starts_with("solid ") => {
+            Some(Ok(ref line)) if !starts_with_solid_keyword(line) => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
-                    "ascii STL does not start with \"solid \"",
+                    "ascii STL does not start with \"solid\"",
                 ));
             }
             None => {
@@ -147,6 +147,12 @@ impl<'a> AsciiStlReader<'a> {
         }
         Ok(())
     }
+}
+
+/// The `solid` keyword must be followed by whitespace. STL permits spaces and tabs.
+fn starts_with_solid_keyword(line: &str) -> bool {
+    line.strip_prefix("solid")
+        .is_some_and(|rest| rest.starts_with(' ') || rest.starts_with('\t'))
 }
 
 impl<'a> TriangleIterator for AsciiStlReader<'a> {}
