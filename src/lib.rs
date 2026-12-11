@@ -243,6 +243,24 @@ mod test {
     }
 
     #[test]
+    fn read_ascii_stl_tab_after_solid_keyword() {
+        let mut reader = std::io::Cursor::new(
+            b"solid\tfoobar
+facet normal 0.1 0.2 0.3
+outer loop
+vertex 1 2 3
+vertex 4 5 6
+vertex 7 8 9
+endloop
+endfacet
+endsolid foobar"
+                .to_vec(),
+        );
+        let mesh = read_stl(&mut reader).unwrap();
+        assert_eq!(mesh.faces.len(), 1);
+    }
+
+    #[test]
     fn read_ascii_stl_sort_and_depup_vertices() {
         let mut reader = std::io::Cursor::new(
             b"solid foobar
